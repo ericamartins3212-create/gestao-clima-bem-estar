@@ -43,6 +43,12 @@ interface EvaluationRecord {
 
 let sessionEvaluations: EvaluationRecord[] = [];
 
+// Função auxiliar para sanitizar as variáveis de ambiente (remove aspas, espaços extras e quebras de linha)
+function cleanEnvVar(val: string | undefined): string {
+  if (!val) return "";
+  return val.trim().replace(/^['"]|['"]$/g, "");
+}
+
 async function startServer() {
   const app = express();
   const PORT = 3000;
@@ -53,33 +59,36 @@ async function startServer() {
 
   // Helper para obter cliente do Google Sheets
   function getSheetsClient() {
+    const serviceAccountEmail = cleanEnvVar(process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL);
+    const privateKeyRaw = process.env.GOOGLE_PRIVATE_KEY;
+
     // Método 1: Conta de Serviço (Altamente recomendado para servidores)
-    if (process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL && process.env.GOOGLE_PRIVATE_KEY) {
+    if (serviceAccountEmail && privateKeyRaw) {
       console.log("Utilizando Conta de Serviço para autenticação no Google Sheets.");
-      const privateKey = process.env.GOOGLE_PRIVATE_KEY.replace(/\\n/g, "\n");
+      const privateKey = privateKeyRaw.trim().replace(/^['"]|['"]$/g, "").replace(/\\n/g, "\n");
       const auth = new google.auth.JWT({
-        email: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
+        email: serviceAccountEmail,
         key: privateKey,
         scopes: ["https://www.googleapis.com/auth/spreadsheets"]
       });
       return google.sheets({ version: "v4", auth });
     }
 
+    const clientId = cleanEnvVar(process.env.GOOGLE_CLIENT_ID);
+    const clientSecret = cleanEnvVar(process.env.GOOGLE_CLIENT_SECRET);
+    const refreshToken = cleanEnvVar(process.env.GOOGLE_REFRESH_TOKEN);
+
     // Método 2: OAuth2 com Refresh Token
-    if (
-      process.env.GOOGLE_CLIENT_ID &&
-      process.env.GOOGLE_CLIENT_SECRET &&
-      process.env.GOOGLE_REFRESH_TOKEN
-    ) {
+    if (clientId && clientSecret && refreshToken) {
       console.log("Utilizando credenciais OAuth2 para autenticação no Google Sheets.");
       const oauth2Client = new google.auth.OAuth2(
-        process.env.GOOGLE_CLIENT_ID,
-        process.env.GOOGLE_CLIENT_SECRET,
+        clientId,
+        clientSecret,
         process.env.APP_URL ? `${process.env.APP_URL}/api/auth/google/callback` : `http://localhost:${PORT}/api/auth/google/callback`
       );
 
       oauth2Client.setCredentials({
-        refresh_token: process.env.GOOGLE_REFRESH_TOKEN,
+        refresh_token: refreshToken,
       });
 
       return google.sheets({ version: "v4", auth: oauth2Client });
@@ -92,8 +101,12 @@ async function startServer() {
 
   // 1. Rota para iniciar o login OAuth com o Google
   app.get("/api/auth/google", (req, res) => {
-    const clientId = process.env.GOOGLE_CLIENT_ID;
-    const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+    const clientId = cleanEnvVar(process.env.GOOGLE_CLIENT_ID);
+    const clientSecret = cleanEnvVar(process.env.GOOGLE_CLIENT_SECRET);
+
+    console.log("[OAuth] Iniciando fluxo de autorização com o Google.");
+    console.log(`[OAuth] Client ID carregado: "${clientId}" (Tamanho: ${clientId.length} caracteres)`);
+    console.log(`[OAuth] Client Secret carregado: "${clientSecret ? '***' : 'NÃO DEFINIDO'}" (Tamanho: ${clientSecret.length} caracteres)`);
 
     if (!clientId || !clientSecret) {
       return res.status(400).send(`
@@ -114,8 +127,10 @@ GOOGLE_CLIENT_SECRET="seu_client_secret_aqui"
     }
 
     const redirectUri = process.env.APP_URL 
-      ? `${process.env.APP_URL}/api/auth/google/callback` 
+      ? `${cleanEnvVar(process.env.APP_URL)}/api/auth/google/callback` 
       : `http://localhost:${PORT}/api/auth/google/callback`;
+
+    console.log(`[OAuth] Redirect URI definida como: "${redirectUri}"`);
 
     const oauth2Client = new google.auth.OAuth2(clientId, clientSecret, redirectUri);
 
@@ -126,21 +141,22 @@ GOOGLE_CLIENT_SECRET="seu_client_secret_aqui"
       scope: ["https://www.googleapis.com/auth/spreadsheets"],
     });
 
+    console.log(`[OAuth] Redirecionando usuário para Google Auth: ${authorizeUrl}`);
     res.redirect(authorizeUrl);
   });
 
   // 2. Callback do OAuth Google que recebe o código e exibe o Refresh Token na tela
   app.get("/api/auth/google/callback", async (req, res) => {
     const code = req.query.code as string;
-    const clientId = process.env.GOOGLE_CLIENT_ID;
-    const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+    const clientId = cleanEnvVar(process.env.GOOGLE_CLIENT_ID);
+    const clientSecret = cleanEnvVar(process.env.GOOGLE_CLIENT_SECRET);
 
     if (!code) {
       return res.status(400).send("Código de autorização ausente.");
     }
 
     const redirectUri = process.env.APP_URL 
-      ? `${process.env.APP_URL}/api/auth/google/callback` 
+      ? `${cleanEnvVar(process.env.APP_URL)}/api/auth/google/callback` 
       : `http://localhost:${PORT}/api/auth/google/callback`;
 
     const oauth2Client = new google.auth.OAuth2(clientId, clientSecret, redirectUri);
