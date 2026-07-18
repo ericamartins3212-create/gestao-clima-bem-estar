@@ -1,0 +1,6 @@
+{
+  "name": "Gerenciamento de Clima, Liderança e Bem-Estar",
+  "description": "Sistema Corporativo de Gerenciamento de Clima, Liderança e Bem-Estar Organizacional.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
