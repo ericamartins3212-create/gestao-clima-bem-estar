@@ -104,6 +104,23 @@ export const MOCK_USERS: UserProfile[] = [
   }
 ];
 
+export function getRegisteredUsers(): UserProfile[] {
+  const local = localStorage.getItem("clima_users");
+  if (local) {
+    try {
+      return JSON.parse(local);
+    } catch {
+      // Fallback
+    }
+  }
+  localStorage.setItem("clima_users", JSON.stringify(MOCK_USERS));
+  return MOCK_USERS;
+}
+
+export function saveRegisteredUsers(users: UserProfile[]) {
+  localStorage.setItem("clima_users", JSON.stringify(users));
+}
+
 // Seed raw answers to generate highly convincing mock evaluation history
 const BASE_ANSWERS_FAVORABLE = {
   q_org_atividades: 5, q_org_orientacao: 5, q_org_carga: 4, q_org_cumprir: 4, q_org_recursos: 5,

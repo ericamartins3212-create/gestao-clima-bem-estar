@@ -2,18 +2,151 @@ import React, { useState } from "react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, Legend } from "recharts";
 import { EvaluationRecord, AccessLog, EmailLog, UserProfile, Role, TrafficLight, AlertOccurrence } from "../types";
 import { getTrafficLight, getTrafficLightColorClass, getTrafficLightBgClass } from "../utils/indicators";
-import { getAccessLogs, getEmailLogs, getActionPlans } from "../data/mockData";
-import { ShieldAlert, Users, MailCheck, ShieldCheck, History, Eye, CheckCircle2, ChevronRight, MessageSquare, AlertOctagon, Calendar, Filter, AlertTriangle, RefreshCw, BarChart4, TrendingDown } from "lucide-react";
+import { getAccessLogs, getEmailLogs, getActionPlans, MOCK_USERS } from "../data/mockData";
+import { ShieldAlert, Users, MailCheck, ShieldCheck, History, Eye, CheckCircle2, ChevronRight, MessageSquare, AlertOctagon, Calendar, Filter, AlertTriangle, RefreshCw, BarChart4, TrendingDown, UserPlus, Trash2, Edit, Search } from "lucide-react";
 import { generateClimaPdf } from "../utils/pdfGenerator";
 
 interface HRDashboardProps {
   user: UserProfile;
   evaluations: EvaluationRecord[];
   onAddAccessLog: (action: string, details: string) => void;
+  usersList?: UserProfile[];
+  onUpdateUsers?: (updated: UserProfile[]) => void;
 }
 
-export default function HRDashboard({ user, evaluations, onAddAccessLog }: HRDashboardProps) {
-  const [activeSubTab, setActiveSubTab] = useState<"overview" | "alerts" | "logs">("overview");
+export default function HRDashboard({ user, evaluations, onAddAccessLog, usersList = [], onUpdateUsers }: HRDashboardProps) {
+  const [activeSubTab, setActiveSubTab] = useState<"overview" | "alerts" | "logs" | "users">("overview");
+
+  // States for collaborator management
+  const [collabSearchTerm, setCollabSearchTerm] = useState("");
+  const [newCollabName, setNewCollabName] = useState("");
+  const [newCollabEmail, setNewCollabEmail] = useState("");
+  const [newCollabRole, setNewCollabRole] = useState<Role>(Role.Employee);
+  const [newCollabMatricula, setNewCollabMatricula] = useState("");
+  const [newCollabCargo, setNewCollabCargo] = useState("");
+  const [newCollabSetor, setNewCollabSetor] = useState("");
+  const [newCollabUnidade, setNewCollabUnidade] = useState("");
+  const [newCollabLider, setNewCollabLider] = useState("");
+
+  const [editingCollab, setEditingCollab] = useState<UserProfile | null>(null);
+  const [editCollabName, setEditCollabName] = useState("");
+  const [editCollabEmail, setEditCollabEmail] = useState("");
+  const [editCollabRole, setEditCollabRole] = useState<Role>(Role.Employee);
+  const [editCollabMatricula, setEditCollabMatricula] = useState("");
+  const [editCollabCargo, setEditCollabCargo] = useState("");
+  const [editCollabSetor, setEditCollabSetor] = useState("");
+  const [editCollabUnidade, setEditCollabUnidade] = useState("");
+  const [editCollabLider, setEditCollabLider] = useState("");
+
+  // Collaborator management handlers
+  const handleResetToDefaults = () => {
+    if (window.confirm("Deseja redefinir a lista de colaboradores para o padrão de teste original do sistema?")) {
+      onUpdateUsers?.(MOCK_USERS);
+      onAddAccessLog("Redefinição de Colaboradores", "A lista de colaboradores ativos foi restaurada para o padrão de fábrica.");
+    }
+  };
+
+  const handleAddCollab = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCollabName || !newCollabEmail || !newCollabMatricula || !newCollabCargo || !newCollabSetor || !newCollabUnidade) {
+      alert("Por favor, preencha todos os campos obrigatórios.");
+      return;
+    }
+
+    if (usersList.some(u => u.email.toLowerCase() === newCollabEmail.toLowerCase())) {
+      alert("Erro: Já existe um colaborador cadastrado com este E-mail.");
+      return;
+    }
+    if (usersList.some(u => u.matricula === newCollabMatricula)) {
+      alert("Erro: Já existe um colaborador cadastrado com esta Matrícula.");
+      return;
+    }
+
+    const newCollab: UserProfile = {
+      id: "collab-" + Date.now(),
+      name: newCollabName,
+      email: newCollabEmail,
+      role: newCollabRole,
+      cargo: newCollabCargo,
+      setor: newCollabSetor,
+      matricula: newCollabMatricula,
+      unidade: newCollabUnidade,
+      liderImediato: newCollabLider || undefined
+    };
+
+    const updated = [newCollab, ...usersList];
+    onUpdateUsers?.(updated);
+    onAddAccessLog("Cadastro de Colaborador", `Colaborador ${newCollabName} (${newCollabMatricula}) cadastrado com sucesso.`);
+
+    setNewCollabName("");
+    setNewCollabEmail("");
+    setNewCollabRole(Role.Employee);
+    setNewCollabMatricula("");
+    setNewCollabCargo("");
+    setNewCollabSetor("");
+    setNewCollabUnidade("");
+    setNewCollabLider("");
+  };
+
+  const handleStartEditCollab = (collab: UserProfile) => {
+    setEditingCollab(collab);
+    setEditCollabName(collab.name);
+    setEditCollabEmail(collab.email);
+    setEditCollabRole(collab.role);
+    setEditCollabMatricula(collab.matricula);
+    setEditCollabCargo(collab.cargo);
+    setEditCollabSetor(collab.setor);
+    setEditCollabUnidade(collab.unidade);
+    setEditCollabLider(collab.liderImediato || "");
+  };
+
+  const handleSaveEditCollab = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCollab) return;
+
+    if (!editCollabName || !editCollabEmail || !editCollabMatricula || !editCollabCargo || !editCollabSetor || !editCollabUnidade) {
+      alert("Por favor, preencha todos os campos obrigatórios.");
+      return;
+    }
+
+    if (usersList.some(u => u.id !== editingCollab.id && u.email.toLowerCase() === editCollabEmail.toLowerCase())) {
+      alert("Erro: Já existe outro colaborador cadastrado com este E-mail.");
+      return;
+    }
+    if (usersList.some(u => u.id !== editingCollab.id && u.matricula === editCollabMatricula)) {
+      alert("Erro: Já existe outro colaborador cadastrado com esta Matrícula.");
+      return;
+    }
+
+    const updated = usersList.map(u => {
+      if (u.id === editingCollab.id) {
+        return {
+          ...u,
+          name: editCollabName,
+          email: editCollabEmail,
+          role: editCollabRole,
+          cargo: editCollabCargo,
+          setor: editCollabSetor,
+          matricula: editCollabMatricula,
+          unidade: editCollabUnidade,
+          liderImediato: editCollabLider || undefined
+        };
+      }
+      return u;
+    });
+
+    onUpdateUsers?.(updated);
+    onAddAccessLog("Edição de Colaborador", `Dados de ${editCollabName} (${editCollabMatricula}) atualizados.`);
+    setEditingCollab(null);
+  };
+
+  const handleDeleteCollab = (collab: UserProfile) => {
+    if (window.confirm(`Tem certeza que deseja remover permanentemente o colaborador ${collab.name}?`)) {
+      const updated = usersList.filter(u => u.id !== collab.id);
+      onUpdateUsers?.(updated);
+      onAddAccessLog("Exclusão de Colaborador", `Colaborador ${collab.name} (${collab.matricula}) removido do sistema.`);
+    }
+  };
   
   // Date filtering state
   const [selectedMonth, setSelectedMonth] = useState<string>("Todos");
@@ -216,6 +349,18 @@ export default function HRDashboard({ user, evaluations, onAddAccessLog }: HRDas
         >
           <History className="h-4 w-4" />
           Logs de Auditoria & E-mails
+        </button>
+
+        <button
+          onClick={() => setActiveSubTab("users")}
+          className={`px-5 py-3.5 text-xs font-semibold uppercase tracking-wider border-b-2 transition-all flex items-center gap-2 ${
+            activeSubTab === "users"
+              ? "border-slate-900 text-slate-900"
+              : "border-transparent text-slate-500 hover:text-slate-800"
+          }`}
+        >
+          <UserPlus className="h-4 w-4" />
+          Funcionários Reais
         </button>
       </div>
 
@@ -689,6 +834,239 @@ export default function HRDashboard({ user, evaluations, onAddAccessLog }: HRDas
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SUB TAB 4: GERENCIAMENTO DE COLABORADORES */}
+      {activeSubTab === "users" && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-fade-in font-sans" id="users_management_tab">
+          {/* Cadastrar/Editar Form */}
+          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl shadow-sm p-5 space-y-4">
+            <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
+              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                <UserPlus className="h-5 w-5 text-indigo-500" />
+                {editingCollab ? "Editar Dados do Colaborador" : "Cadastrar Novo Colaborador"}
+              </h3>
+              {editingCollab && (
+                <button
+                  onClick={() => setEditingCollab(null)}
+                  className="text-[10px] font-bold text-slate-400 hover:text-slate-600 uppercase"
+                >
+                  Cancelar
+                </button>
+              )}
+            </div>
+
+            <form onSubmit={editingCollab ? handleSaveEditCollab : handleAddCollab} className="space-y-4">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Nome Completo *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ex: Erica Martins"
+                  value={editingCollab ? editCollabName : newCollabName}
+                  onChange={(e) => editingCollab ? setEditCollabName(e.target.value) : setNewCollabName(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium p-2 focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">E-mail Corporativo *</label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="ex@empresa.com"
+                    value={editingCollab ? editCollabEmail : newCollabEmail}
+                    onChange={(e) => editingCollab ? setEditCollabEmail(e.target.value) : setNewCollabEmail(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium p-2 focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Matrícula *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ex: M10293"
+                    value={editingCollab ? editCollabMatricula : newCollabMatricula}
+                    onChange={(e) => editingCollab ? setEditCollabMatricula(e.target.value) : setNewCollabMatricula(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium p-2 focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Cargo *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ex: Analista de TI"
+                    value={editingCollab ? editCollabCargo : newCollabCargo}
+                    onChange={(e) => editingCollab ? setEditCollabCargo(e.target.value) : setNewCollabCargo(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium p-2 focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Setor *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ex: Tecnologia"
+                    value={editingCollab ? editCollabSetor : newCollabSetor}
+                    onChange={(e) => editingCollab ? setEditCollabSetor(e.target.value) : setNewCollabSetor(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium p-2 focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Unidade / Filial *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ex: Matriz SP"
+                    value={editingCollab ? editCollabUnidade : newCollabUnidade}
+                    onChange={(e) => editingCollab ? setEditCollabUnidade(e.target.value) : setNewCollabUnidade(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium p-2 focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Papel / Acesso *</label>
+                  <select
+                    value={editingCollab ? editCollabRole : newCollabRole}
+                    onChange={(e) => editingCollab ? setEditCollabRole(e.target.value as Role) : setNewCollabRole(e.target.value as Role)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium p-2 focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                  >
+                    <option value={Role.Employee}>{Role.Employee}</option>
+                    <option value={Role.Leader}>{Role.Leader}</option>
+                    <option value={Role.HR}>{Role.HR}</option>
+                    <option value={Role.Director}>{Role.Director}</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Líder Imediato / Gestor (Opcional)</label>
+                <input
+                  type="text"
+                  placeholder="Ex: Marcos Silva"
+                  value={editingCollab ? editCollabLider : newCollabLider}
+                  onChange={(e) => editingCollab ? setEditCollabLider(e.target.value) : setNewCollabLider(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium p-2 focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="w-full bg-slate-900 text-white rounded-lg p-2.5 text-xs font-bold hover:bg-slate-800 transition-all shadow-sm active:scale-98"
+              >
+                {editingCollab ? "Salvar Alterações" : "Salvar Cadastro"}
+              </button>
+            </form>
+          </div>
+
+          {/* List of active employees */}
+          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl shadow-sm p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Colaboradores Cadastrados</h3>
+                <span className="text-[10px] text-slate-400 block mt-0.5">{usersList.length} colaboradores ativos no sistema</span>
+              </div>
+              
+              <button
+                onClick={handleResetToDefaults}
+                className="text-[10px] font-bold text-red-500 hover:text-red-700 bg-red-50 hover:bg-red-100 border border-red-100 rounded-lg px-2.5 py-1.5 transition-all self-start sm:self-auto"
+              >
+                Restaurar Originais de Teste
+              </button>
+            </div>
+
+            {/* List search */}
+            <div className="relative">
+              <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                <Search className="h-4 w-4" />
+              </span>
+              <input
+                type="text"
+                placeholder="Buscar por nome, e-mail, cargo, setor, papel..."
+                value={collabSearchTerm}
+                onChange={(e) => setCollabSearchTerm(e.target.value)}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium p-2.5 pl-9 focus:ring-1 focus:ring-slate-900 focus:outline-none"
+              />
+            </div>
+
+            <div className="space-y-2 max-h-[500px] overflow-y-auto pr-2">
+              {usersList
+                .filter((col) => {
+                  const term = collabSearchTerm.toLowerCase();
+                  return (
+                    col.name.toLowerCase().includes(term) ||
+                    col.email.toLowerCase().includes(term) ||
+                    col.cargo.toLowerCase().includes(term) ||
+                    col.setor.toLowerCase().includes(term) ||
+                    col.role.toLowerCase().includes(term) ||
+                    col.matricula.toLowerCase().includes(term)
+                  );
+                })
+                .map((col) => (
+                  <div key={col.id} className="p-3.5 bg-slate-50 rounded-xl border border-slate-100 hover:bg-slate-100/30 transition-all flex items-center justify-between gap-4">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-extrabold text-slate-900 truncate">{col.name}</span>
+                        <span className="text-[9px] font-mono text-slate-400 bg-white px-1.5 py-0.5 rounded border border-slate-200">{col.matricula}</span>
+                        <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded-full ${
+                          col.role === Role.HR ? "bg-indigo-100 text-indigo-700" : col.role === Role.Leader ? "bg-amber-100 text-amber-700" : col.role === Role.Director ? "bg-purple-100 text-purple-700" : "bg-emerald-100 text-emerald-700"
+                        }`}>
+                          {col.role}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 font-medium space-x-1.5">
+                        <span>{col.cargo}</span>
+                        <span>•</span>
+                        <span>{col.setor}</span>
+                        <span>•</span>
+                        <span className="font-mono text-slate-400 truncate max-w-[180px] inline-block align-bottom">{col.email}</span>
+                      </div>
+                      {col.liderImediato && (
+                        <span className="text-[9px] text-slate-400 block mt-0.5">Gestor Imediato: <strong>{col.liderImediato}</strong></span>
+                      )}
+                    </div>
+
+                    <div className="flex gap-1 shrink-0">
+                      <button
+                        onClick={() => handleStartEditCollab(col)}
+                        className="p-1.5 hover:bg-slate-200 rounded text-slate-500 hover:text-slate-800 transition-all"
+                        title="Editar"
+                      >
+                        <Edit className="h-4 w-4" />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteCollab(col)}
+                        className="p-1.5 hover:bg-red-100 rounded text-slate-400 hover:text-red-600 transition-all"
+                        title="Excluir"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              {usersList.filter((col) => {
+                const term = collabSearchTerm.toLowerCase();
+                return (
+                  col.name.toLowerCase().includes(term) ||
+                  col.email.toLowerCase().includes(term) ||
+                  col.cargo.toLowerCase().includes(term) ||
+                  col.setor.toLowerCase().includes(term) ||
+                  col.role.toLowerCase().includes(term) ||
+                  col.matricula.toLowerCase().includes(term)
+                );
+              }).length === 0 && (
+                <p className="text-center text-xs text-slate-400 py-6 italic">Nenhum colaborador encontrado com estes critérios.</p>
+              )}
             </div>
           </div>
         </div>

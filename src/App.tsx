@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Role, UserProfile, EvaluationRecord, SurveyAnswers, SignatureData } from "./types";
-import { getInitialEvaluations, saveEvaluations, MOCK_USERS, addAccessLog, getAccessLogs, triggerEmailAlert } from "./data/mockData";
+import { getInitialEvaluations, saveEvaluations, getRegisteredUsers, saveRegisteredUsers, addAccessLog, getAccessLogs, triggerEmailAlert } from "./data/mockData";
 import { calculateIndicators, calculateOverallScore, checkAlerts } from "./utils/indicators";
 import LGPDConsent from "./components/LGPDConsent";
 import SurveyWizard from "./components/SurveyWizard";
@@ -13,6 +13,8 @@ import { ShieldCheck, LogOut, Briefcase, FileSpreadsheet, Folder, Users, HelpCir
 export default function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [evaluations, setEvaluations] = useState<EvaluationRecord[]>([]);
+  const [usersList, setUsersList] = useState<UserProfile[]>(() => getRegisteredUsers());
+  const [loginSearchTerm, setLoginSearchTerm] = useState("");
   const [currentMenuTab, setCurrentMenuTab] = useState<string>("portal");
   const [hasCompletedSurvey, setHasCompletedSurvey] = useState(false);
   const [latestRecord, setLatestRecord] = useState<EvaluationRecord | null>(null);
@@ -176,36 +178,67 @@ export default function App() {
         <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
           <div className="bg-white py-8 px-6 border border-slate-200 shadow-xl rounded-2xl space-y-6">
             <div className="space-y-1">
-              <h2 className="text-xs font-bold text-slate-400 uppercase tracking-wider text-center">Acesse utilizando uma das contas de teste</h2>
-              <p className="text-[11px] text-slate-500 text-center">Para demonstrar o comportamento de diferentes perfis e as permissões de visibilidade segregadas conforme a LGPD.</p>
+              <h2 className="text-xs font-bold text-slate-400 uppercase tracking-wider text-center">Selecione ou busque uma conta de acesso</h2>
+              <p className="text-[11px] text-slate-500 text-center">Escolha um colaborador cadastrado para entrar no sistema.</p>
             </div>
 
             <div className="space-y-3">
-              {MOCK_USERS.map((usr) => (
-                <button
-                  key={usr.id}
-                  onClick={() => {
-                    setUser(usr);
-                    addAccessLog(usr.email, usr.name, usr.role, "Login", `Acesso concedido como ${usr.role}`);
-                  }}
-                  className="w-full p-4 border border-slate-200 hover:border-slate-400 rounded-xl transition-all flex items-center justify-between text-left hover:shadow-sm active:scale-99 bg-slate-50/50 hover:bg-slate-50"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 bg-slate-200 rounded-lg text-slate-700">
-                      <Briefcase className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <span className="text-xs font-bold text-slate-800 block">{usr.name}</span>
-                      <span className="text-[10px] text-slate-400 block">{usr.cargo} • {usr.setor}</span>
-                    </div>
-                  </div>
-                  <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${
-                    usr.role === Role.HR ? "bg-indigo-100 text-indigo-700" : usr.role === Role.Leader ? "bg-amber-100 text-amber-700" : "bg-emerald-100 text-emerald-700"
-                  }`}>
-                    {usr.role}
-                  </span>
-                </button>
-              ))}
+              <input
+                type="text"
+                placeholder="🔍 Buscar por nome, cargo ou e-mail..."
+                value={loginSearchTerm}
+                onChange={(e) => setLoginSearchTerm(e.target.value)}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium p-3 focus:ring-1 focus:ring-slate-900 focus:outline-none"
+              />
+
+              <div className="space-y-2 max-h-[350px] overflow-y-auto pr-1">
+                {usersList
+                  .filter((usr) => {
+                    const term = loginSearchTerm.toLowerCase();
+                    return (
+                      usr.name.toLowerCase().includes(term) ||
+                      usr.email.toLowerCase().includes(term) ||
+                      usr.cargo.toLowerCase().includes(term) ||
+                      usr.setor.toLowerCase().includes(term)
+                    );
+                  })
+                  .map((usr) => (
+                    <button
+                      key={usr.id}
+                      onClick={() => {
+                        setUser(usr);
+                        addAccessLog(usr.email, usr.name, usr.role, "Login", `Acesso concedido como ${usr.role}`);
+                      }}
+                      className="w-full p-3.5 border border-slate-200 hover:border-slate-400 rounded-xl transition-all flex items-center justify-between text-left hover:shadow-sm active:scale-99 bg-slate-50/50 hover:bg-slate-50"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="p-2 bg-slate-200 rounded-lg text-slate-700">
+                          <Briefcase className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <span className="text-xs font-bold text-slate-800 block">{usr.name}</span>
+                          <span className="text-[10px] text-slate-400 block">{usr.cargo} • {usr.setor}</span>
+                        </div>
+                      </div>
+                      <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${
+                        usr.role === Role.HR ? "bg-indigo-100 text-indigo-700" : usr.role === Role.Leader ? "bg-amber-100 text-amber-700" : "bg-emerald-100 text-emerald-700"
+                      }`}>
+                        {usr.role}
+                      </span>
+                    </button>
+                  ))}
+                {usersList.filter((usr) => {
+                  const term = loginSearchTerm.toLowerCase();
+                  return (
+                    usr.name.toLowerCase().includes(term) ||
+                    usr.email.toLowerCase().includes(term) ||
+                    usr.cargo.toLowerCase().includes(term) ||
+                    usr.setor.toLowerCase().includes(term)
+                  );
+                }).length === 0 && (
+                  <p className="text-center text-xs text-slate-400 py-4 italic">Nenhum colaborador encontrado.</p>
+                )}
+              </div>
             </div>
 
             <div className="pt-4 border-t border-slate-100 flex justify-center">
@@ -434,6 +467,11 @@ export default function App() {
                 user={user}
                 evaluations={evaluations}
                 onAddAccessLog={handleAuditLogAction}
+                usersList={usersList}
+                onUpdateUsers={(updatedUsers) => {
+                  setUsersList(updatedUsers);
+                  saveRegisteredUsers(updatedUsers);
+                }}
               />
             </div>
           )}
