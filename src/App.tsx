@@ -17,10 +17,21 @@ export default function App() {
   const [hasCompletedSurvey, setHasCompletedSurvey] = useState(false);
   const [latestRecord, setLatestRecord] = useState<EvaluationRecord | null>(null);
 
-  // Load initial evaluations
+  // Load initial evaluations from API and fallback to local storage
   useEffect(() => {
-    const evs = getInitialEvaluations();
-    setEvaluations(evs);
+    fetch("/api/evaluations")
+      .then((res) => res.json())
+      .then((apiEvs) => {
+        const localEvs = getInitialEvaluations();
+        const apiIds = new Set(apiEvs.map((e: any) => e.id));
+        const merged = [...apiEvs, ...localEvs.filter(e => !apiIds.has(e.id))];
+        setEvaluations(merged);
+      })
+      .catch((err) => {
+        console.warn("Sem resposta do servidor (usando modo offline local):", err);
+        const evs = getInitialEvaluations();
+        setEvaluations(evs);
+      });
   }, []);
 
   // Set default view on user change
@@ -88,6 +99,20 @@ export default function App() {
     const updatedEvals = [newRecord, ...evaluations];
     setEvaluations(updatedEvals);
     saveEvaluations(updatedEvals);
+
+    // Sincronizar em tempo real com o servidor Express e Google Sheets
+    fetch("/api/submit-evaluation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(newRecord)
+    })
+      .then((res) => res.json())
+      .then((resData) => {
+        console.log("Resposta da sincronização:", resData);
+      })
+      .catch((err) => {
+        console.error("Erro na sincronização:", err);
+      });
 
     // Add security audit trail access logs
     addAccessLog(

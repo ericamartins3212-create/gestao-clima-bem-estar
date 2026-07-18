@@ -1,7 +1,7 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { EvaluationRecord } from "../types";
 import { generateClimaPdf } from "../utils/pdfGenerator";
-import { Database, Folder, ChevronRight, FileSpreadsheet, Download, ExternalLink, Calendar, Search } from "lucide-react";
+import { Database, Folder, ChevronRight, FileSpreadsheet, Download, ExternalLink, Calendar, Search, Link2, AlertCircle } from "lucide-react";
 
 interface WorkspacePreviewProps {
   evaluations: EvaluationRecord[];
@@ -10,6 +10,14 @@ interface WorkspacePreviewProps {
 export default function WorkspacePreview({ evaluations }: WorkspacePreviewProps) {
   const [currentTab, setCurrentTab] = useState<"sheets" | "drive">("sheets");
   const [searchTerm, setSearchTerm] = useState("");
+  const [config, setConfig] = useState<{ googleSheetsConfigured: boolean; spreadsheetId: string; method: string } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/config")
+      .then((res) => res.json())
+      .then((data) => setConfig(data))
+      .catch((err) => console.log("Servidor em modo offline ou carregamento inicial:", err));
+  }, []);
 
   // Drive Navigation State
   const [drivePath, setDrivePath] = useState<string[]>([]); // ["Clima_Organizacional", "2026", "07", "Produção"]
@@ -203,8 +211,28 @@ export default function WorkspacePreview({ evaluations }: WorkspacePreviewProps)
             <Database className="h-5 w-5" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-white tracking-tight">Simulação de Ecossistema Google Workspace</h3>
-            <p className="text-[10px] text-slate-400">Visualização em tempo real das conexões com Drive & Sheets mestre</p>
+            <h3 className="text-sm font-bold text-white tracking-tight">Sincronização com Google Workspace</h3>
+            {config?.googleSheetsConfigured ? (
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/20">
+                  <span className="h-1 w-1 rounded-full bg-emerald-400 animate-pulse"></span>
+                  CONEXÃO REAL ATIVA
+                </span>
+                <span className="text-[10px] text-slate-400 font-mono hidden md:inline truncate max-w-[180px]" title={config.spreadsheetId}>
+                  Sheet: {config.spreadsheetId.substring(0, 10)}...
+                </span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/20">
+                  <span className="h-1 w-1 rounded-full bg-amber-400"></span>
+                  MODO SIMULADO
+                </span>
+                <span className="text-[10px] text-slate-400 font-mono hidden md:inline">
+                  Configure o .env para gravação real
+                </span>
+              </div>
+            )}
           </div>
         </div>
 
