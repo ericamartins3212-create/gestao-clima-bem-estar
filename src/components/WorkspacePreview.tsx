@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from "react";
 import { EvaluationRecord } from "../types";
 import { generateClimaPdf } from "../utils/pdfGenerator";
-import { Database, Folder, ChevronRight, FileSpreadsheet, Download, ExternalLink, Calendar, Search, Link2, AlertCircle } from "lucide-react";
+import { Database, Folder, ChevronRight, FileSpreadsheet, Download, ExternalLink, Calendar, Search, Link2, AlertCircle, Trash2 } from "lucide-react";
 
 interface WorkspacePreviewProps {
   evaluations: EvaluationRecord[];
+  onDeleteEvaluation: (id: string) => void;
 }
 
-export default function WorkspacePreview({ evaluations }: WorkspacePreviewProps) {
+export default function WorkspacePreview({ evaluations, onDeleteEvaluation }: WorkspacePreviewProps) {
   const [currentTab, setCurrentTab] = useState<"sheets" | "drive">("sheets");
   const [searchTerm, setSearchTerm] = useState("");
   const [config, setConfig] = useState<{ googleSheetsConfigured: boolean; spreadsheetId: string; method: string } | null>(null);
@@ -35,7 +36,8 @@ export default function WorkspacePreview({ evaluations }: WorkspacePreviewProps)
     "Pontuação Geral",
     "Deseja RH",
     "Status",
-    "DOCUMENTO"
+    "DOCUMENTO",
+    "AÇÕES"
   ];
 
   // Filter evaluations for Sheets search
@@ -339,6 +341,15 @@ export default function WorkspacePreview({ evaluations }: WorkspacePreviewProps)
                         >
                           DOCUMENTO
                           <ExternalLink className="h-3 w-3" />
+                        </button>
+                      </td>
+                      <td className="p-3 text-center whitespace-nowrap">
+                        <button
+                          onClick={() => onDeleteEvaluation(row.id)}
+                          className="p-1.5 hover:bg-red-100 rounded text-slate-400 hover:text-red-600 transition-all"
+                          title="Apagar Resposta"
+                        >
+                          <Trash2 className="h-4 w-4" />
                         </button>
                       </td>
                     </tr>

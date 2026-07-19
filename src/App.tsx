@@ -14,10 +14,47 @@ export default function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [evaluations, setEvaluations] = useState<EvaluationRecord[]>([]);
   const [usersList, setUsersList] = useState<UserProfile[]>(() => getRegisteredUsers());
+  
+  // Login por CPF e Senha
+  const [cpfInput, setCpfInput] = useState("");
+  const [passwordInput, setPasswordInput] = useState("");
+  const [authError, setAuthError] = useState("");
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [showTestAccounts, setShowTestAccounts] = useState(false);
+  
   const [loginSearchTerm, setLoginSearchTerm] = useState("");
   const [currentMenuTab, setCurrentMenuTab] = useState<string>("portal");
   const [hasCompletedSurvey, setHasCompletedSurvey] = useState(false);
   const [latestRecord, setLatestRecord] = useState<EvaluationRecord | null>(null);
+
+  const handleCpfLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError("");
+    setIsLoggingIn(true);
+    
+    try {
+      const res = await fetch("/api/login-sheet", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ cpf: cpfInput, senha: passwordInput })
+      });
+      
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setUser(data.user);
+        addAccessLog(data.user.email, data.user.name, data.user.role, "Login (CPF/Senha)", `Acesso concedido como ${data.user.role}`);
+      } else {
+        setAuthError(data.message || "CPF ou Senha incorretos.");
+      }
+    } catch (err: any) {
+      setAuthError("Erro de rede ao autenticar. Por favor, tente novamente.");
+      console.error(err);
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
 
   // Load initial evaluations from API and fallback to local storage
   useEffect(() => {
@@ -146,6 +183,51 @@ export default function App() {
     addAccessLog(user.email, user.name, user.role, action, details);
   };
 
+  const handleDeleteEvaluation = async (id: string) => {
+    const record = evaluations.find((e) => e.id === id);
+    if (!record) return;
+
+    if (!window.confirm(`Tem certeza que deseja apagar permanentemente a resposta de ${record.userName}? Esta ação também removerá a linha correspondente do Google Sheets.`)) {
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/evaluations/${id}`, {
+        method: "DELETE"
+      });
+      const data = await res.json();
+      
+      if (res.ok && data.success) {
+        // Remover localmente do state
+        const updated = evaluations.filter((e) => e.id !== id);
+        setEvaluations(updated);
+        saveEvaluations(updated);
+        
+        // Se for o próprio colaborador que respondeu de novo
+        if (latestRecord && latestRecord.id === id) {
+          setLatestRecord(null);
+          setHasCompletedSurvey(false);
+        }
+
+        // Registrar auditoria
+        addAccessLog(
+          user?.email || "RH",
+          user?.name || "RH",
+          user?.role || Role.HR,
+          "Exclusão de Resposta",
+          `Resposta de ${record.userName} (CPF: ${record.signature.cpf || "Sem CPF"}) foi excluída permanentemente pelo administrador.`
+        );
+        
+        alert(data.message || "Resposta excluída com sucesso.");
+      } else {
+        alert(data.message || "Erro ao excluir resposta do servidor.");
+      }
+    } catch (err) {
+      console.error(err);
+      alert("Erro de rede ao tentar excluir a resposta.");
+    }
+  };
+
   const handleLogout = () => {
     if (user) {
       addAccessLog(user.email, user.name, user.role, "Logout", "Sessão encerrada voluntariamente.");
@@ -171,84 +253,138 @@ export default function App() {
           </div>
           <div>
             <h1 className="text-2xl font-black text-slate-900 tracking-tight">Gestão de Clima e Bem-Estar</h1>
-            <p className="text-xs text-slate-500 mt-1.5 font-medium">Gerenciamento de Clima, Liderança e Bem-Estar Organizacional</p>
+            <p className="text-xs text-slate-500 mt-1.5 font-medium">Painel Corporativo de Clima, Liderança e Indicadores</p>
           </div>
         </div>
 
         <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-          <div className="bg-white py-8 px-6 border border-slate-200 shadow-xl rounded-2xl space-y-6">
-            <div className="space-y-1">
-              <h2 className="text-xs font-bold text-slate-400 uppercase tracking-wider text-center">Selecione ou busque uma conta de acesso</h2>
-              <p className="text-[11px] text-slate-500 text-center">Escolha um colaborador cadastrado para entrar no sistema.</p>
+          <div className="bg-white py-8 px-6 border border-slate-200 shadow-xl rounded-2xl space-y-5">
+            <div className="space-y-1 text-center">
+              <h2 className="text-sm font-bold text-slate-800 tracking-tight">Acesso ao Painel</h2>
+              <p className="text-[11px] text-slate-500">Insira seu CPF e Senha cadastrados na planilha do Google.</p>
             </div>
 
-            <div className="space-y-3">
-              <input
-                type="text"
-                placeholder="🔍 Buscar por nome, cargo ou e-mail..."
-                value={loginSearchTerm}
-                onChange={(e) => setLoginSearchTerm(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium p-3 focus:ring-1 focus:ring-slate-900 focus:outline-none"
-              />
-
-              <div className="space-y-2 max-h-[350px] overflow-y-auto pr-1">
-                {usersList
-                  .filter((usr) => {
-                    const term = loginSearchTerm.toLowerCase();
-                    return (
-                      usr.name.toLowerCase().includes(term) ||
-                      usr.email.toLowerCase().includes(term) ||
-                      usr.cargo.toLowerCase().includes(term) ||
-                      usr.setor.toLowerCase().includes(term)
-                    );
-                  })
-                  .map((usr) => (
-                    <button
-                      key={usr.id}
-                      onClick={() => {
-                        setUser(usr);
-                        addAccessLog(usr.email, usr.name, usr.role, "Login", `Acesso concedido como ${usr.role}`);
-                      }}
-                      className="w-full p-3.5 border border-slate-200 hover:border-slate-400 rounded-xl transition-all flex items-center justify-between text-left hover:shadow-sm active:scale-99 bg-slate-50/50 hover:bg-slate-50"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="p-2 bg-slate-200 rounded-lg text-slate-700">
-                          <Briefcase className="h-4 w-4" />
-                        </div>
-                        <div>
-                          <span className="text-xs font-bold text-slate-800 block">{usr.name}</span>
-                          <span className="text-[10px] text-slate-400 block">{usr.cargo} • {usr.setor}</span>
-                        </div>
-                      </div>
-                      <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${
-                        usr.role === Role.HR ? "bg-indigo-100 text-indigo-700" : usr.role === Role.Leader ? "bg-amber-100 text-amber-700" : "bg-emerald-100 text-emerald-700"
-                      }`}>
-                        {usr.role}
-                      </span>
-                    </button>
-                  ))}
-                {usersList.filter((usr) => {
-                  const term = loginSearchTerm.toLowerCase();
-                  return (
-                    usr.name.toLowerCase().includes(term) ||
-                    usr.email.toLowerCase().includes(term) ||
-                    usr.cargo.toLowerCase().includes(term) ||
-                    usr.setor.toLowerCase().includes(term)
-                  );
-                }).length === 0 && (
-                  <p className="text-center text-xs text-slate-400 py-4 italic">Nenhum colaborador encontrado.</p>
-                )}
+            {authError && (
+              <div className="p-3 bg-red-50 border border-red-200 text-red-600 rounded-xl text-xs font-medium text-center animate-fade-in">
+                {authError}
               </div>
-            </div>
+            )}
 
-            <div className="pt-4 border-t border-slate-100 flex justify-center">
+            <form onSubmit={handleCpfLogin} className="space-y-4">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">CPF *</label>
+                <div className="relative">
+                  <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                    <Users className="h-4 w-4" />
+                  </span>
+                  <input
+                    type="text"
+                    required
+                    placeholder="000.000.000-00"
+                    value={cpfInput}
+                    onChange={(e) => setCpfInput(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium p-3 pl-9 focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Senha *</label>
+                <div className="relative">
+                  <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                    <KeyRound className="h-4 w-4" />
+                  </span>
+                  <input
+                    type="password"
+                    required
+                    placeholder="Sua senha de acesso"
+                    value={passwordInput}
+                    onChange={(e) => setPasswordInput(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium p-3 pl-9 focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                  />
+                </div>
+              </div>
+
               <button
-                onClick={resetAllData}
-                className="text-[10px] font-bold text-red-500 hover:underline flex items-center gap-1 opacity-80"
+                type="submit"
+                disabled={isLoggingIn}
+                className="w-full bg-slate-900 hover:bg-slate-800 text-white rounded-xl p-3 text-xs font-bold transition-all shadow-md active:scale-98 disabled:opacity-50"
               >
-                <RefreshCw className="h-3.5 w-3.5" />
-                Limpar Banco de Dados Simulado
+                {isLoggingIn ? "Autenticando..." : "Entrar no Sistema"}
               </button>
+            </form>
+
+            <div className="pt-4 border-t border-slate-100 space-y-3">
+              <div className="flex justify-between items-center">
+                <button
+                  onClick={() => setShowTestAccounts(!showTestAccounts)}
+                  className="text-[10px] font-bold text-slate-500 hover:text-slate-800 transition-colors"
+                >
+                  {showTestAccounts ? "hide contas de demonstração" : "🔍 Ver contas de demonstração"}
+                </button>
+
+                <button
+                  onClick={resetAllData}
+                  className="text-[10px] font-bold text-red-500 hover:underline flex items-center gap-1 opacity-80"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Redefinir Dados
+                </button>
+              </div>
+
+              {showTestAccounts && (
+                <div className="space-y-3 animate-fade-in pt-2">
+                  <div className="bg-amber-50 border border-amber-200 rounded-lg p-2.5 text-[10px] text-amber-800 leading-relaxed">
+                    Você pode acessar usando a conta teste da <strong>Erica Antonieta</strong> cadastrada com CPF <strong>38365097842</strong> e Senha <strong>1010</strong> (ou qualquer outra conta da planilha).
+                  </div>
+
+                  <input
+                    type="text"
+                    placeholder="🔍 Buscar conta teste..."
+                    value={loginSearchTerm}
+                    onChange={(e) => setLoginSearchTerm(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg text-[10px] font-medium p-2 focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                  />
+
+                  <div className="space-y-1.5 max-h-[160px] overflow-y-auto pr-1">
+                    {usersList
+                      .filter((usr) => {
+                        const term = loginSearchTerm.toLowerCase();
+                        return (
+                          usr.name.toLowerCase().includes(term) ||
+                          usr.email.toLowerCase().includes(term) ||
+                          usr.cargo.toLowerCase().includes(term) ||
+                          usr.setor.toLowerCase().includes(term)
+                        );
+                      })
+                      .map((usr) => (
+                        <button
+                          key={usr.id}
+                          onClick={() => {
+                            // Preenche os campos para o usuário clicar em logar
+                            setCpfInput(usr.matricula === "383650" ? "38365097842" : usr.matricula);
+                            setPasswordInput(usr.matricula === "383650" ? "1010" : "1234");
+                            setShowTestAccounts(false);
+                          }}
+                          className="w-full p-2 border border-slate-100 hover:border-slate-300 rounded-lg transition-all flex items-center justify-between text-left hover:shadow-sm bg-slate-50/50 hover:bg-slate-50"
+                        >
+                          <div className="flex items-center gap-2">
+                            <div className="p-1 bg-slate-200 rounded text-slate-700">
+                              <Briefcase className="h-3 w-3" />
+                            </div>
+                            <div>
+                              <span className="text-[10px] font-bold text-slate-800 block">{usr.name}</span>
+                              <span className="text-[9px] text-slate-400 block">{usr.cargo} • CPF: {usr.matricula === "383650" ? "38365097842" : "M"+usr.matricula}</span>
+                            </div>
+                          </div>
+                          <span className="text-[8px] font-bold px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-700">
+                            Selecionar
+                          </span>
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -467,6 +603,7 @@ export default function App() {
                 user={user}
                 evaluations={evaluations}
                 onAddAccessLog={handleAuditLogAction}
+                onDeleteEvaluation={handleDeleteEvaluation}
                 usersList={usersList}
                 onUpdateUsers={(updatedUsers) => {
                   setUsersList(updatedUsers);
@@ -484,7 +621,10 @@ export default function App() {
                 <p className="text-xs text-slate-500">Auditoria das bases de dados automatizadas geradas na conta institucional da empresa.</p>
               </div>
 
-              <WorkspacePreview evaluations={evaluations} />
+              <WorkspacePreview 
+                evaluations={evaluations} 
+                onDeleteEvaluation={handleDeleteEvaluation}
+              />
             </div>
           )}
         </main>
